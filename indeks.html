@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Petualangan Bangun Ruang</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Fredoka', sans-serif;
+            background-color: #87CEEB;
+            margin: 0;
+            overflow: hidden;
+            touch-action: manipulation;
+            user-select: none;
+        }
+        .game-container {
+            max-width: 800px;
+            margin: 0 auto;
+            height: 100vh;
+            background: linear-gradient(180deg, #87CEEB 0%, #E0F6FF 100%);
+            position: relative;
+            box-shadow: 0 0 20px rgba(0,0,0,0.2);
+            overflow: hidden;
+        }
+        
+        /* Animations */
+        @keyframes bounce-slow {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px) rotate(-5deg); }
+            75% { transform: translateX(5px) rotate(5deg); }
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            70% { transform: scale(1.1); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        @keyframes spin3D {
+            from { transform: rotateY(0deg) rotateX(10deg); }
+            to { transform: rotateY(360deg) rotateX(10deg); }
+        }
+        @keyframes confettiFall {
+            0% { transform: translateY(-100vh) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+        }
+
+        .animate-bounce-slow { animation: bounce-slow 2s infinite ease-in-out; }
+        .animate-shake { animation: shake 0.4s ease-in-out; }
+        .animate-pop { animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .animate-spin-3d { animation: spin3D 3s linear infinite; }
+
+        /* UI Elements */
+        .btn {
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        .btn:hover { transform: scale(1.05); }
+        .btn:active { transform: scale(0.95); }
+        
+        .screen { display: none; width: 100%; height: 100%; position: absolute; top: 0; left: 0; flex-direction: column; }
+        .screen.active { display: flex; }
+
+        /* Siluet Level 3 */
+        .siluet { filter: brightness(0) invert(0); }
+
+        /* Level 2 Matching Lines */
+        .match-selected { border: 4px solid #FCD34D !important; transform: scale(1.1); box-shadow: 0 0 15px #FCD34D; }
+        .match-correct { opacity: 0; pointer-events: none; transition: opacity 0.5s; }
+
+        /* Cloud Backgrounds */
+        .clouds {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0;
+            background-image: radial-gradient(circle at 20% 30%, rgba(255,255,255,0.8) 20px, transparent 21px),
+                              radial-gradient(circle at 80% 40%, rgba(255,255,255,0.6) 30px, transparent 31px);
+        }
+
+        /* Puzzle grid */
+        .puzzle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 200px; height: 200px; margin: 0 auto; }
+        .puzzle-piece { background-size: 200px 200px; width: 100%; height: 100%; cursor: pointer; border: 2px solid white; border-radius: 8px; transition: transform 0.2s;}
+        .puzzle-piece:active { transform: scale(0.9); }
+    </style>
+</head>
+<body>
+
+<div class="game-container" id="gameArea">
+    <div class="clouds"></div>
+
+    <!-- UI Overlay (Top Bar) -->
+    <div id="uiOverlay" class="absolute top-0 left-0 w-full p-4 flex justify-between items-center z-50 hidden">
+        <div class="flex items-center space-x-2 bg-white/80 px-4 py-2 rounded-full shadow-md">
+            <span class="text-xl">❤️</span>
+            <span id="livesDisplay" class="font-bold text-red-500 text-xl">3</span>
+        </div>
+        <div class="flex gap-2">
+            <button onclick="openAiModal()" class="btn bg-purple-500 hover:bg-purple-400 text-white px-4 py-2 rounded-full font-bold shadow-md flex items-center gap-1">
+                <span>Tanya Luna ✨</span>
+            </button>
+            <div class="flex items-center space-x-2 bg-white/80 px-4 py-2 rounded-full shadow-md">
+                <span class="text-xl">⭐</span>
+                <span id="scoreDisplay" class="font-bold text-yellow-500 text-xl">0</span>
+            </div>
+            <button onclick="goToMap()" class="btn bg-red-500 text-white px-4 py-2 rounded-full font-bold shadow-md">Keluar</button>
+        </div>
+    </div>
+
+    <!-- Karakter Luna (Helper) -->
+    <div id="lunaHelper" class="absolute bottom-4 left-4 z-40 hidden animate-bounce-slow flex items-end">
+        <div class="text-6xl mr-2">👧🏻</div>
+        <div class="bg-white p-3 rounded-2xl rounded-bl-none shadow-lg border-2 border-blue-300 max-w-[200px]">
+            <p id="lunaText" class="text-sm font-bold text-blue-700">Ayo kita mulai!</p>
+        </div>
+    </div>
+
+    <!-- SCREEN 1: Main Menu -->
+    <div id="screen-menu" class="screen active justify-center items-center z-10">
+        <h1 class="text-4xl md:text-6xl font-bold text-white text-center drop-shadow-lg mb-2 animate-pop">Petualangan<br><span class="text-yellow-300">Bangun Ruang</span></h1>
+        <p class="text-white text-lg font-bold mb-8 drop-shadow-md">Bersama Luna si Penjelajah!</p>
+        <div class="text-8xl mb-8 animate-bounce-slow">👧🏻🚀</div>
+        <button onclick="startGame()" class="btn bg-green-500 hover:bg-green-400 text-white text-3xl font-bold py-4 px-10 rounded-full shadow-[0_8px_0_#166534] border-4 border-white animate-pop">
+            MAIN SEKARANG
+        </button>
+    </div>
+
+    <!-- SCREEN 2: Level Map -->
+    <div id="screen-map" class="screen p-6 z-10">
+        <h2 class="text-3xl font-bold text-blue-800 text-center mb-6 bg-white/70 rounded-full py-2 flex justify-center items-center gap-4">
+            Peta Petualangan
+            <button onclick="openAiModal()" class="text-sm bg-purple-500 hover:bg-purple-400 text-white px-4 py-2 rounded-full shadow-md flex items-center gap-1 transition-transform active:scale-95">
+                Tanya Luna ✨
+            </button>
+        </h2>
+        <div class="grid grid-cols-2 gap-4 max-w-md mx-auto w-full flex-grow content-center" id="levelGrid">
+            <!-- Level buttons generated by JS -->
+        </div>
+    </div>
+
+    <!-- SCREEN 3: Level 1 (Berburu) -->
+    <div id="screen-level1" class="screen p-6 z-10 pt-20">
+        <div class="bg-white/80 rounded-xl p-4 text-center mb-4 shadow-md">
+            <h2 class="text-2xl font-bold text-blue-700">Level 1: Berburu Bangun Ruang</h2>
+            <p class="text-lg font-bold text-gray-700 mt-2">Cari benda berbentuk: <span id="l1-target" class="text-green-600 text-2xl">Kubus</span></p>
+        </div>
+        <div id="l1-playarea" class="relative w-full flex-grow bg-green-100/50 rounded-xl border-4 border-green-300 overflow-hidden">
+            <!-- Items spawned by JS -->
+        </div>
+    </div>
+
+    <!-- SCREEN 4: Level 2 (Drag & Drop / Match) -->
+    <div id="screen-level2" class="screen p-6 z-10 pt-20">
+        <div class="bg-white/80 rounded-xl p-3 text-center mb-4 shadow-md">
+            <h2 class="text-2xl font-bold text-blue-700">Level 2: Cocokkan Bentuk</h2>
+            <p class="text-sm font-bold text-gray-700">Ketuk benda, lalu ketuk kardus bentuk yang tepat!</p>
+        </div>
+        <div class="flex justify-between w-full flex-grow max-w-md mx-auto gap-4">
+            <div id="l2-items" class="flex flex-col justify-around w-1/2"></div>
+            <div id="l2-targets" class="flex flex-col justify-around w-1/2"></div>
+        </div>
+    </div>
+
+    <!-- SCREEN 5: Level 3 (Tebak Bayangan) -->
+    <div id="screen-level3" class="screen p-6 z-10 pt-20 flex-col items-center">
+        <div class="bg-white/80 rounded-xl p-3 text-center mb-2 shadow-md w-full max-w-md">
+            <h2 class="text-xl md:text-2xl font-bold text-blue-700">Level 3: Mesin Ajaib</h2>
+            <p class="text-xs md:text-sm font-bold text-gray-700">Bayangan bangun ruang apa ini?</p>
+        </div>
+        <div class="flex-grow flex flex-col justify-center items-center w-full max-w-md pb-4">
+            <div class="bg-gray-800 rounded-3xl p-4 md:p-8 mb-4 shadow-[0_8px_0_#374151] border-4 border-gray-600 w-40 h-40 md:w-56 md:h-56 flex justify-center items-center relative overflow-hidden">
+                <div class="absolute inset-0 bg-gradient-to-b from-gray-700 to-gray-800"></div>
+                <div id="l3-shadow" class="text-6xl md:text-8xl siluet relative z-10 animate-pulse">📦</div>
+            </div>
+            <div id="l3-options" class="grid grid-cols-2 gap-2 md:gap-4 w-full px-2">
+                <!-- Options generated by JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- SCREEN 6: Level 4 (Susun Kota) -->
+    <div id="screen-level4" class="screen p-6 z-10 pt-20">
+        <div class="bg-white/80 rounded-xl p-3 text-center mb-2 shadow-md">
+            <h2 class="text-2xl font-bold text-blue-700">Level 4: Susun Kota</h2>
+            <p class="text-sm font-bold text-gray-700">Ketuk bentuk untuk melengkapi rumah!</p>
+        </div>
+        <div class="flex-grow flex flex-col items-center">
+            <div id="l4-canvas" class="w-full max-w-sm h-64 bg-blue-50 rounded-xl border-4 border-blue-200 relative mb-4">
+                <!-- Template Rumah -->
+                <div class="absolute bottom-4 left-1/2 -translate-x-1/2 w-32 h-32 border-4 border-dashed border-gray-400 flex items-center justify-center bg-gray-100/50 rounded" id="slot-kubus">
+                    <span class="text-gray-400 font-bold">Kubus</span>
+                </div>
+                <div class="absolute bottom-36 left-1/2 -translate-x-1/2 w-36 h-20 border-4 border-dashed border-gray-400 flex items-center justify-center bg-gray-100/50" style="clip-path: polygon(50% 0%, 0% 100%, 100% 100%);" id="slot-kerucut">
+                    <span class="text-gray-400 font-bold mt-4">Kerucut</span>
+                </div>
+            </div>
+            <div id="l4-inventory" class="flex gap-4 p-4 bg-white rounded-xl shadow-md w-full justify-center">
+                <!-- Inventory Items -->
+            </div>
+        </div>
+    </div>
+
+    <!-- SCREEN 7: Level 5 (Puzzle) -->
+    <div id="screen-level5" class="screen p-6 z-10 pt-20 flex-col items-center">
+         <div class="bg-white/80 rounded-xl p-3 text-center mb-8 shadow-md w-full max-w-md">
+            <h2 class="text-2xl font-bold text-blue-700">Level 5: Puzzle</h2>
+            <p class="text-sm font-bold text-gray-700">Ketuk dua potongan untuk menukar posisinya menjadi utuh!</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl shadow-xl">
+            <div id="l5-grid" class="puzzle-grid">
+                <!-- Pieces generated by JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- SCREEN 8: Level 6 (Bos) -->
+    <div id="screen-level6" class="screen p-6 z-10 pt-20 flex-col items-center">
+        <div class="bg-red-100 rounded-xl p-3 text-center mb-4 shadow-md w-full max-w-md border-4 border-red-400">
+            <h2 class="text-2xl font-bold text-red-700">Level 6: Lawan Monster Geometri!</h2>
+            <div class="w-full bg-gray-300 rounded-full h-4 mt-2">
+                <div id="boss-hp" class="bg-red-500 h-4 rounded-full transition-all duration-300" style="width: 100%"></div>
+            </div>
+        </div>
+        <div class="flex-grow flex flex-col justify-center items-center w-full">
+            <div id="monster-sprite" class="text-9xl mb-8 animate-bounce">👾</div>
+            <p id="boss-question" class="text-xl font-bold bg-white px-6 py-3 rounded-full shadow-md mb-6 text-center">Benda apa yang bentuknya Tabung?</p>
+            <div id="boss-options" class="grid grid-cols-2 gap-4 w-full max-w-md">
+                <!-- Options -->
+            </div>
+        </div>
+    </div>
+
+    <!-- SCREEN: Level Complete -->
+    <div id="screen-result" class="screen justify-center items-center z-50 bg-black/80 p-6 hidden">
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl animate-pop border-8 border-yellow-400 relative overflow-hidden">
+            <h2 class="text-4xl font-bold text-blue-600 mb-4" id="result-title">Hebat!</h2>
+            <div class="flex justify-center space-x-2 mb-6" id="result-stars">
+                <!-- Stars injected here -->
+            </div>
+            <p class="text-lg font-bold text-gray-600 mb-6" id="result-msg">Kamu berhasil menyelesaikan level ini!</p>
+            <button onclick="goToMap()" class="btn w-full bg-green-500 text-white text-2xl font-bold py-3 rounded-xl shadow-[0_5px_0_#166534]">Lanjut</button>
+        </div>
+    </div>
+
+    <!-- SCREEN: Certificate -->
+    <div id="screen-certificate" class="screen justify-center items-center z-50 bg-blue-500 p-6 hidden">
+        <div class="bg-white rounded-xl p-8 max-w-md w-full text-center shadow-2xl animate-pop border-8 border-yellow-400">
+            <div class="text-6xl mb-4">🏆</div>
+            <h1 class="text-3xl font-bold text-blue-800 mb-2">Sertifikat Kelulusan</h1>
+            <p class="text-lg text-gray-700 mb-4">Diberikan kepada:</p>
+            <h2 class="text-3xl font-bold text-green-600 mb-4">Ahli Bangun Ruang</h2>
+            <p class="text-md text-gray-600 mb-6">Telah berhasil menyelesaikan semua tantangan dan membantu Luna!</p>
+            <div class="flex justify-center space-x-2 mb-6 text-2xl">
+                ⭐⭐⭐⭐⭐⭐
+            </div>
+            <button onclick="location.reload()" class="btn bg-blue-500 text-white font-bold py-3 px-8 rounded-full">Main Lagi</button>
+        </div>
+    </div>
+
+    <!-- AI CHAT MODAL (Tanya Luna) -->
+    <div id="ai-modal" class="fixed inset-0 bg-black/50 hidden z-[100] flex justify-center items-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-3xl w-full max-w-md flex flex-col h-[80vh] overflow-hidden shadow-2xl border-4 border-purple-400 animate-pop">
+            <div class="bg-purple-500 text-white p-4 font-bold text-xl flex justify-between items-center shadow-md z-10">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl">👧🏻</span>
+                    <span>Tanya Luna ✨</span>
+                </div>
+                <button onclick="closeAiModal()" class="text-2xl hover:scale-110 active:scale-95 transition-transform bg-purple-600 rounded-full w-8 h-8 flex items-center justify-center">✖</button>
+            </div>
+            <div id="ai-chat-box" class="flex-grow p-4 overflow-y-auto flex flex-col space-y-3 bg-purple-50 relative">
+                <!-- Background Decoration inside Chat -->
+                <div class="absolute inset-0 opacity-10 pointer-events-none text-9xl flex items-center justify-center">✨</div>
+                
+                <div class="bg-white p-3 rounded-2xl rounded-tl-none self-start max-w-[85%] shadow-sm border border-purple-100 relative z-10 font-medium text-gray-700">
+                    Halo! Aku Luna! ✨ Kamu punya pertanyaan tentang bangun ruang? Ketik di bawah ini ya!
+                </div>
+            </div>
+            <div class="p-3 bg-white border-t-2 border-purple-100 flex gap-2">
+                <input type="text" id="ai-input" placeholder="Misal: Apa itu balok?" onkeypress="handleAiKeyPress(event)" class="flex-grow border-2 border-purple-200 rounded-full px-4 py-2 focus:outline-none focus:border-purple-500 font-medium text-gray-700">
+                <button onclick="sendAiMessage()" class="bg-green-500 text-white p-2 rounded-full w-12 h-12 flex items-center justify-center hover:scale-105 active:scale-95 shadow-md font-bold text-xl transition-transform">🚀</button>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // --- GEMINI API INTEGRATION ---
+    const apiKey = ""; // API Key disuntikkan secara otomatis oleh environment
+
+    async function callGemini(userText) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+        const systemPrompt = "Kamu adalah Luna, karakter utama penjelajah ceria dari game edukasi matematika anak SD kelas 2. Tugasmu menjawab pertanyaan anak-anak tentang bangun ruang (matematika) seperti kubus, balok, bola, tabung, kerucut. Aturan membalas: 1) Gunakan bahasa Indonesia yang sangat sederhana dan dimengerti anak umur 7-8 tahun. 2) Selalu antusias, ramah, puji mereka, dan gunakan emoji lucu. 3) JAWAB SINGKAT, maksimal 2 sampai 3 kalimat saja! Jangan menggunakan daftar panjang (bullet points). 4) Jangan gunakan format markdown rumit.";
+
+        const payload = {
+            contents: [{ parts: [{ text: userText }] }],
+            systemInstruction: { parts: [{ text: systemPrompt }] }
+        };
+
+        const retries = 5;
+        const delays = [1000, 2000, 4000, 8000, 16000];
+
+        for (let i = 0; i < retries; i++) {
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                const result = await response.json();
+                return result.candidates?.[0]?.content?.parts?.[0]?.text || "Wah, Luna sedang bingung nih. Coba tanya lagi ya! 🤔";
+            } catch (error) {
+                if (i === retries - 1) return "Koneksi ke Luna terputus sementara. Coba ketuk kembali tombol kirim nanti ya! 😢";
+                await new Promise(res => setTimeout(res, delays[i]));
+            }
+        }
+    }
+
+    // --- AI MODAL LOGIC ---
+    function openAiModal() {
+        playSound('click');
+        document.getElementById('ai-modal').classList.remove('hidden');
+        setTimeout(() => document.getElementById('ai-input').focus(), 100);
+    }
+
+    function closeAiModal() {
+        playSound('click');
+        document.getElementById('ai-modal').classList.add('hidden');
+    }
+
+    function handleAiKeyPress(event) {
+        if (event.key === 'Enter') {
+            sendAiMessage();
+        }
+    }
+
+    async function sendAiMessage() {
+        const inputEl = document.getElementById('ai-input');
+        const text = inputEl.value.trim();
+        if (!text) return;
+
+        playSound('click');
+        const chatBox = document.getElementById('ai-chat-box');
+
+        // Tambahkan pesan User
+        const userMsg = document.createElement('div');
+        userMsg.className = 'bg-blue-500 text-white p-3 rounded-2xl rounded-tr-none self-end max-w-[85%] shadow-sm relative z-10 font-medium';
+        userMsg.innerText = text;
+        chatBox.appendChild(userMsg);
+        
+        inputEl.value = '';
+        chatBox.scrollTop = chatBox.scrollHeight;
+
+        // Tambahkan loading indicator
+        const loadingMsg = document.createElement('div');
+        loadingMsg.className = 'bg-white p-3 rounded-2xl rounded-tl-none self-start max-w-[85%] shadow-sm border border-purple-100 text-gray-500 animate-pulse relative z-10 font-medium flex items-center gap-2';
+        loadingMsg.innerHTML = '<span class="animate-spin text-xl">⏳</span> Luna sedang berpikir...';
+        chatBox.appendChild(loadingMsg);
+        chatBox.scrollTop = chatBox.scrollHeight;
+
+        // Panggil Gemini API
+        const responseText = await callGemini(text);
+
+        // Ganti pesan loading dengan respon asli
+        loadingMsg.classList.remove('text-gray-500', 'animate-pulse', 'flex', 'items-center', 'gap-2');
+        loadingMsg.classList.add('text-gray-800');
+        loadingMsg.innerText = responseText;
+        playSound('correct'); 
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+
+    // --- AUDIO SYSTEM (Web Audio API Synthesizer - No external files needed) ---
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    
+    function playSound(type) {
+        if(audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        osc.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+
+        const now = audioCtx.currentTime;
+        if (type === 'correct') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(523.25, now); // C5
+            osc.frequency.setValueAtTime(659.25, now + 0.1); // E5
+            gainNode.gain.setValueAtTime(0.5, now);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+            osc.start(now);
+            osc.stop(now + 0.4);
+        } else if (type === 'wrong') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(200, now);
+            osc.frequency.exponentialRampToValueAtTime(100, now + 0.3);
+            gainNode.gain.setValueAtTime(0.5, now);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+            osc.start(now);
+            osc.stop(now + 0.3);
+        } else if (type === 'click') {
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(400, now);
+            gainNode.gain.setValueAtTime(0.1, now);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+            osc.start(now);
+            osc.stop(now + 0.1);
+        } else if (type === 'win') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(440, now);
+            osc.frequency.setValueAtTime(554.37, now + 0.15);
+            osc.frequency.setValueAtTime(659.25, now + 0.3);
+            osc.frequency.setValueAtTime(880, now + 0.45);
+            gainNode.gain.setValueAtTime(0.3, now);
+            gainNode.gain.linearRampToValueAtTime(0, now + 1);
+            osc.start(now);
+            osc.stop(now + 1);
+        }
+    }
+
+    // --- GAME DATA ---
+    const SHAPES = [
+        { id: 'kubus', name: 'Kubus', icon: '📦', color: 'bg-red-200' },
+        { id: 'balok', name: 'Balok', icon: '🧱', color: 'bg-blue-200' },
+        { id: 'bola', name: 'Bola', icon: '⚽', color: 'bg-green-200' },
+        { id: 'tabung', name: 'Tabung', icon: '🥫', color: 'bg-yellow-200' },
+        { id: 'kerucut', name: 'Kerucut', icon: '🎉', color: 'bg-purple-200' }
+    ];
+
+    const REAL_ITEMS = [
+        { name: 'Kardus', type: 'kubus', icon: '📦' },
+        { name: 'Dadu', type: 'kubus', icon: '🎲' },
+        { name: 'Kotak Kado', type: 'kubus', icon: '🎁' },
+        { name: 'Batu Bata', type: 'balok', icon: '🧱' },
+        { name: 'Buku', type: 'balok', icon: '📕' },
+        { name: 'Bola Sepak', type: 'bola', icon: '⚽' },
+        { name: 'Bola Basket', type: 'bola', icon: '🏀' },
+        { name: 'Kaleng Susu', type: 'tabung', icon: '🥫' },
+        { name: 'Drum', type: 'tabung', icon: '🛢️' },
+        { name: 'Topi Pesta', type: 'kerucut', icon: '🎉' },
+        { name: 'Es Krim Cone', type: 'kerucut', icon: '🍦' }
+    ];
+
+    const LEVELS = [
+        { id: 1, title: 'Berburu', desc: 'Cari benda tersembunyi!' },
+        { id: 2, title: 'Cocokkan', desc: 'Pasangkan benda ke tempatnya!' },
+        { id: 3, title: 'Bayangan', desc: 'Tebak bayangan ajaib!' },
+        { id: 4, title: 'Bangun Kota', desc: 'Susun bentuk jadi rumah!' },
+        { id: 5, title: 'Puzzle', desc: 'Satukan kepingan yang pecah!' },
+        { id: 6, title: 'Lawan Bos!', desc: 'Ujian terakhir!' }
+    ];
+
+    // --- STATE MANAGEMENT ---
+    let state = {
+        unlockedLevel: 1,
+        score: 0,
+        lives: 3,
+        mistakesThisLevel: 0,
+        currentLevel: 1
+    };
+
+    // --- UTILS ---
+    function showScreen(screenId) {
+        document.querySelectorAll('.screen').forEach(s => {
+            s.classList.remove('active');
+            s.style.display = 'none'; // Ensure hidden
+        });
+        const target = document.getElementById(screenId);
+        if(target) {
+            target.style.display = 'flex';
+            // Trigger reflow for animations
+            void target.offsetWidth;
+            target.classList.add('active');
+        }
+    }
+
+    function lunaSpeak(text, emotion = '👧🏻') {
+        const helper = document.getElementById('lunaHelper');
+        const textEl = document.getElementById('lunaText');
+        helper.classList.remove('hidden');
+        textEl.innerText = text;
+        helper.children[0].innerText = emotion;
+        
+        // Auto hide after 3 seconds
+        clearTimeout(window.lunaTimer);
+        window.lunaTimer = setTimeout(() => {
+            helper.classList.add('hidden');
+        }, 3000);
+    }
+
+    function createConfetti() {
+        for(let i=0; i<30; i++) {
+            const conf = document.createElement('div');
+            conf.innerHTML = ['⭐','🎉','✨'][Math.floor(Math.random()*3)];
+            conf.className = 'absolute text-2xl z-50';
+            conf.style.left = Math.random() * 100 + 'vw';
+            conf.style.top = '-50px';
+            conf.style.animation = `confettiFall ${Math.random() * 2 + 1}s linear forwards`;
+            document.body.appendChild(conf);
+            setTimeout(() => conf.remove(), 3000);
+        }
+    }
+
+    function updateUI() {
+        document.getElementById('livesDisplay').innerText = state.lives;
+        document.getElementById('scoreDisplay').innerText = state.score;
+        if(state.lives <= 0) {
+            alert("Oops! Nyawa habis. Ayo coba level ini lagi dari awal!");
+            state.lives = 3;
+            updateUI();
+            goToMap();
+        }
+    }
+
+    function handleWinLevel() {
+        playSound('win');
+        createConfetti();
+        document.getElementById('uiOverlay').classList.add('hidden');
+        
+        let stars = 3;
+        if(state.mistakesThisLevel === 1) stars = 2;
+        if(state.mistakesThisLevel >= 2) stars = 1;
+        
+        state.score += (stars * 100);
+        if (state.unlockedLevel === state.currentLevel && state.unlockedLevel < 6) {
+            state.unlockedLevel++;
+        }
+
+        let starHTML = '';
+        for(let i=0; i<3; i++) {
+            starHTML += `<span class="text-5xl ${i < stars ? 'text-yellow-400' : 'text-gray-300'} animate-pop" style="animation-delay: ${i*0.2}s">⭐</span>`;
+        }
+        
+        document.getElementById('result-stars').innerHTML = starHTML;
+        
+        setTimeout(() => {
+            if(state.currentLevel === 6) {
+                showScreen('screen-certificate');
+            } else {
+                showScreen('screen-result');
+                document.getElementById('screen-result').style.display = 'flex';
+            }
+        }, 1000);
+    }
+
+    function wrongAnswer(element) {
+        playSound('wrong');
+        element.classList.add('animate-shake');
+        setTimeout(() => element.classList.remove('animate-shake'), 400);
+        state.mistakesThisLevel++;
+        state.lives--;
+        updateUI();
+        lunaSpeak("Oops, kurang tepat. Coba perhatikan lagi!", '😅');
+    }
+
+    // --- GAME FLOW ---
+    function startGame() {
+        playSound('click');
+        goToMap();
+    }
+
+    function goToMap() {
+        playSound('click');
+        document.getElementById('uiOverlay').classList.add('hidden');
+        document.getElementById('lunaHelper').classList.add('hidden');
+        
+        const grid = document.getElementById('levelGrid');
+        grid.innerHTML = '';
+        
+        LEVELS.forEach((lvl, index) => {
+            const isUnlocked = lvl.id <= state.unlockedLevel;
+            const btn = document.createElement('div');
+            btn.className = `p-4 rounded-2xl flex flex-col items-center justify-center text-center shadow-lg transition-transform ${isUnlocked ? 'bg-white cursor-pointer hover:scale-105 active:scale-95 border-b-4 border-blue-200' : 'bg-gray-300 opacity-70 border-b-4 border-gray-400'}`;
+            
+            btn.innerHTML = `
+                <div class="text-3xl mb-2">${isUnlocked ? '🟢' : '🔒'}</div>
+                <h3 class="font-bold text-blue-800">Level ${lvl.id}</h3>
+                <p class="text-xs text-gray-600 leading-tight mt-1">${lvl.title}</p>
+            `;
+            
+            if (isUnlocked) {
+                btn.onclick = () => loadLevel(lvl.id);
+            }
+            grid.appendChild(btn);
+        });
+        
+        showScreen('screen-map');
+        lunaSpeak("Pilih level yang terbuka, ya!", '👧🏻');
+    }
+
+    function loadLevel(levelId) {
+        playSound('click');
+        state.currentLevel = levelId;
+        state.mistakesThisLevel = 0;
+        state.lives = 3;
+        updateUI();
+        document.getElementById('uiOverlay').classList.remove('hidden');
+        
+        // Hide result screen if active
+        document.getElementById('screen-result').style.display = 'none';
+
+        if(levelId === 1) initLevel1();
+        else if(levelId === 2) initLevel2();
+        else if(levelId === 3) initLevel3();
+        else if(levelId === 4) initLevel4();
+        else if(levelId === 5) initLevel5();
+        else if(levelId === 6) initLevel6();
+    }
+
+    // --- LEVEL 1: BERBURU ---
+    let l1_currentTargetIndex = 0;
+    let l1_targets = ['kubus', 'bola', 'tabung']; 
+
+    function initLevel1() {
+        showScreen('screen-level1');
+        l1_currentTargetIndex = 0;
+        lunaSpeak("Ketuk benda yang bentuknya sama dengan tulisan hijau!", '👧🏻');
+        generateL1Board();
+    }
+
+    function generateL1Board() {
+        if(l1_currentTargetIndex >= l1_targets.length) {
+            handleWinLevel();
+            return;
+        }
+
+        const targetShape = l1_targets[l1_currentTargetIndex];
+        const shapeObj = SHAPES.find(s => s.id === targetShape);
+        document.getElementById('l1-target').innerText = shapeObj.name;
+        
+        const playarea = document.getElementById('l1-playarea');
+        playarea.innerHTML = '';
+
+        // Generate 5 random items, 1 must be correct
+        let itemsToSpawn = [];
+        const correctItem = REAL_ITEMS.find(i => i.type === targetShape);
+        itemsToSpawn.push(correctItem);
+
+        while(itemsToSpawn.length < 5) {
+            const randomItem = REAL_ITEMS[Math.floor(Math.random() * REAL_ITEMS.length)];
+            if(randomItem.type !== targetShape && !itemsToSpawn.includes(randomItem)) {
+                itemsToSpawn.push(randomItem);
+            }
+        }
+        
+        // Shuffle
+        itemsToSpawn.sort(() => Math.random() - 0.5);
+
+        itemsToSpawn.forEach(item => {
+            const el = document.createElement('div');
+            el.className = 'absolute text-6xl cursor-pointer hover:scale-110 transition-transform';
+            el.innerHTML = item.icon;
+            // Random position within container (safely padded)
+            el.style.left = (10 + Math.random() * 70) + '%';
+            el.style.top = (10 + Math.random() * 70) + '%';
+            
+            el.onclick = function() {
+                if(item.type === targetShape) {
+                    playSound('correct');
+                    this.innerHTML = '✨';
+                    this.classList.add('animate-pop');
+                    lunaSpeak("Wah, hebat sekali!", '🤩');
+                    setTimeout(() => {
+                        l1_currentTargetIndex++;
+                        generateL1Board();
+                    }, 1000);
+                } else {
+                    wrongAnswer(this);
+                }
+            };
+            playarea.appendChild(el);
+        });
+    }
+
+    // --- LEVEL 2: COCOKKAN ---
+    let l2_selectedItem = null;
+    let l2_matchesMade = 0;
+
+    function initLevel2() {
+        showScreen('screen-level2');
+        l2_selectedItem = null;
+        l2_matchesMade = 0;
+        lunaSpeak("Pilih benda di kiri, lalu ketuk kotak yang bentuknya sama di kanan!", '👧🏻');
+
+        const itemsContainer = document.getElementById('l2-items');
+        const targetsContainer = document.getElementById('l2-targets');
+        itemsContainer.innerHTML = '';
+        targetsContainer.innerHTML = '';
+
+        // Pick 3 random distinct shapes
+        let selectedShapes = [...SHAPES].sort(() => Math.random() - 0.5).slice(0, 3);
+        
+        let leftItems = [];
+        let rightTargets = [...selectedShapes].sort(() => Math.random() - 0.5);
+
+        selectedShapes.forEach(shape => {
+            const item = REAL_ITEMS.find(i => i.type === shape.id);
+            leftItems.push({ ...item, targetId: shape.id });
+        });
+        leftItems.sort(() => Math.random() - 0.5);
+
+        // Render Left Items
+        leftItems.forEach(item => {
+            const div = document.createElement('div');
+            div.className = 'bg-white p-4 rounded-xl shadow text-center text-4xl cursor-pointer transition-transform transform active:scale-95 border-2 border-transparent';
+            div.innerHTML = item.icon;
+            div.dataset.type = item.targetId;
+            div.onclick = function() {
+                playSound('click');
+                // Deselect others
+                Array.from(itemsContainer.children).forEach(c => c.classList.remove('match-selected'));
+                this.classList.add('match-selected');
+                l2_selectedItem = this;
+            };
+            itemsContainer.appendChild(div);
+        });
+
+        // Render Right Targets
+        rightTargets.forEach(shape => {
+            const div = document.createElement('div');
+            div.className = `${shape.color} p-4 rounded-xl shadow border-4 border-dashed border-gray-400 text-center flex flex-col items-center justify-center cursor-pointer min-h-[80px]`;
+            div.innerHTML = `<span class="text-sm font-bold text-gray-700">${shape.name}</span><span class="text-3xl opacity-50">${shape.icon}</span>`;
+            div.dataset.type = shape.id;
+            
+            div.onclick = function() {
+                if(!l2_selectedItem) {
+                    lunaSpeak("Pilih benda di sebelah kiri dulu ya!", '👉');
+                    return;
+                }
+
+                if(l2_selectedItem.dataset.type === this.dataset.type) {
+                    playSound('correct');
+                    this.innerHTML = `<span class="text-4xl animate-pop">${l2_selectedItem.innerHTML}</span>`;
+                    this.classList.remove('border-dashed', 'border-gray-400');
+                    this.classList.add('border-solid', 'border-green-500');
+                    l2_selectedItem.classList.add('match-correct');
+                    l2_selectedItem = null;
+                    l2_matchesMade++;
+
+                    if(l2_matchesMade === 3) {
+                        lunaSpeak("Semua cocok! Pintar!", '🥰');
+                        setTimeout(handleWinLevel, 1000);
+                    }
+                } else {
+                    wrongAnswer(this);
+                    l2_selectedItem.classList.remove('match-selected');
+                    l2_selectedItem = null;
+                }
+            };
+            targetsContainer.appendChild(div);
+        });
+    }
+
+    // --- LEVEL 3: BAYANGAN ---
+    let l3_rounds = 0;
+    
+    function initLevel3() {
+        showScreen('screen-level3');
+        l3_rounds = 0;
+        lunaSpeak("Tebak, ini bayangan bangun ruang apa?", '🤔');
+        generateL3Question();
+    }
+
+    function generateL3Question() {
+        if(l3_rounds >= 3) {
+            handleWinLevel();
+            return;
+        }
+
+        const targetShape = SHAPES[Math.floor(Math.random() * SHAPES.length)];
+        const shadowEl = document.getElementById('l3-shadow');
+        
+        // Setup shadow
+        shadowEl.innerHTML = targetShape.icon;
+        shadowEl.className = 'text-9xl siluet relative z-10'; // reset classes
+
+        // Generate options
+        const optionsContainer = document.getElementById('l3-options');
+        optionsContainer.innerHTML = '';
+        
+        let options = [targetShape];
+        while(options.length < 4) {
+            const randomShape = SHAPES[Math.floor(Math.random() * SHAPES.length)];
+            if(!options.includes(randomShape)) options.push(randomShape);
+        }
+        options.sort(() => Math.random() - 0.5);
+
+        options.forEach(opt => {
+            const btn = document.createElement('button');
+            btn.className = 'bg-white border-b-4 border-blue-300 text-blue-700 font-bold py-4 px-2 rounded-xl text-xl hover:bg-blue-50 active:translate-y-1 active:border-b-0 transition-all';
+            btn.innerText = opt.name;
+            btn.onclick = function() {
+                if(opt.id === targetShape.id) {
+                    playSound('correct');
+                    shadowEl.classList.remove('siluet');
+                    shadowEl.classList.add('animate-spin-3d');
+                    lunaSpeak(`Benar! Ini adalah ${opt.name}!`, '🎉');
+                    setTimeout(() => {
+                        l3_rounds++;
+                        generateL3Question();
+                    }, 2000);
+                } else {
+                    wrongAnswer(this);
+                }
+            };
+            optionsContainer.appendChild(btn);
+        });
+    }
+
+    // --- LEVEL 4: SUSUN KOTA (Simplified Builder) ---
+    let l4_partsPlaced = 0;
+    function initLevel4() {
+        showScreen('screen-level4');
+        l4_partsPlaced = 0;
+        lunaSpeak("Ketuk bentuk di bawah untuk mengisi bagian rumah yang kosong!", '🏠');
+        
+        const slotKubus = document.getElementById('slot-kubus');
+        const slotKerucut = document.getElementById('slot-kerucut');
+        slotKubus.innerHTML = '<span class="text-gray-400 font-bold">Kubus</span>';
+        slotKubus.className = "absolute bottom-4 left-1/2 -translate-x-1/2 w-32 h-32 border-4 border-dashed border-gray-400 flex items-center justify-center bg-gray-100/50 rounded";
+        slotKerucut.innerHTML = '<span class="text-gray-400 font-bold mt-4">Kerucut</span>';
+        slotKerucut.className = "absolute bottom-36 left-1/2 -translate-x-1/2 w-36 h-20 border-4 border-dashed border-gray-400 flex items-center justify-center bg-gray-100/50";
+
+        const inv = document.getElementById('l4-inventory');
+        inv.innerHTML = '';
+        
+        const needed = ['kubus', 'kerucut', 'bola']; // Bola as decoy
+        needed.forEach(type => {
+            const shape = SHAPES.find(s => s.id === type);
+            const btn = document.createElement('button');
+            btn.className = `${shape.color} p-4 rounded-xl text-4xl shadow-md border-b-4 border-black/20 hover:scale-105 active:scale-95`;
+            btn.innerHTML = shape.icon;
+            btn.onclick = function() {
+                if(type === 'kubus' && l4_partsPlaced === 0) {
+                    playSound('correct');
+                    slotKubus.innerHTML = '';
+                    slotKubus.classList.remove('border-dashed', 'bg-gray-100/50');
+                    slotKubus.classList.add('bg-red-400', 'border-red-600');
+                    l4_partsPlaced++;
+                    lunaSpeak("Bagus! Sekarang atapnya.", '👏');
+                } else if(type === 'kerucut' && l4_partsPlaced === 1) {
+                    playSound('correct');
+                    slotKerucut.innerHTML = '';
+                    slotKerucut.classList.remove('border-dashed', 'bg-gray-100/50');
+                    slotKerucut.classList.add('bg-purple-400', 'border-purple-600');
+                    l4_partsPlaced++;
+                    lunaSpeak("Rumah sudah jadi! Kamu arsitek hebat!", '🏙️');
+                    setTimeout(handleWinLevel, 1500);
+                } else {
+                    wrongAnswer(this);
+                    if(l4_partsPlaced === 0 && type !== 'kubus') lunaSpeak("Mulai dari dinding (Kubus) dulu ya!", '💡');
+                    else lunaSpeak("Bentuk ini tidak cocok untuk atap.", '💡');
+                }
+            };
+            inv.appendChild(btn);
+        });
+    }
+
+    // --- LEVEL 5: PUZZLE ---
+    function initLevel5() {
+        showScreen('screen-level5');
+        lunaSpeak("Tukar posisi kotaknya sampai gambar kubus terlihat jelas!", '🧩');
+        
+        const grid = document.getElementById('l5-grid');
+        grid.innerHTML = '';
+        
+        // We simulate a puzzle using CSS background positioning of an SVG inline icon
+        // To make it simple and bulletproof without external images, we use colored div quadrants
+        
+        // Correct order: 0, 1, 2, 3
+        let pieces = [
+            { id: 0, color: 'bg-red-400', rounded: 'rounded-tl-2xl' },
+            { id: 1, color: 'bg-red-500', rounded: 'rounded-tr-2xl' },
+            { id: 2, color: 'bg-red-600', rounded: 'rounded-bl-2xl' },
+            { id: 3, color: 'bg-red-700', rounded: 'rounded-br-2xl' }
+        ];
+        
+        // Shuffle pieces but ensure it's not already solved
+        do {
+            pieces.sort(() => Math.random() - 0.5);
+        } while (pieces[0].id === 0 && pieces[1].id === 1 && pieces[2].id === 2 && pieces[3].id === 3);
+
+        let selectedPiece = null;
+
+        const renderGrid = () => {
+            grid.innerHTML = '';
+            pieces.forEach((p, index) => {
+                const el = document.createElement('div');
+                el.className = `puzzle-piece ${p.color} ${p.rounded} flex items-center justify-center text-white font-bold opacity-90 hover:opacity-100`;
+                // Add inner borders to look like a 3D box fragment
+                if(p.id === 0) el.style.borderRight = '2px solid rgba(0,0,0,0.2)';
+                if(p.id === 0) el.style.borderBottom = '2px solid rgba(0,0,0,0.2)';
+                
+                el.onclick = function() {
+                    playSound('click');
+                    if(!selectedPiece) {
+                        selectedPiece = { index: index, el: this };
+                        this.classList.add('border-4', 'border-yellow-400', 'scale-90');
+                    } else {
+                        // Swap
+                        let temp = pieces[index];
+                        pieces[index] = pieces[selectedPiece.index];
+                        pieces[selectedPiece.index] = temp;
+                        
+                        selectedPiece = null;
+                        renderGrid();
+                        checkPuzzleWin();
+                    }
+                };
+                grid.appendChild(el);
+            });
+        };
+        
+        renderGrid();
+    }
+
+    function checkPuzzleWin() {
+        const gridEls = document.getElementById('l5-grid').children;
+        let isWin = true;
+        
+        // We know IDs should be 0, 1, 2, 3 in order
+        // Since `pieces` array holds the current state
+        // Need to check the global pieces array updated in renderGrid
+    }
+    // Correcting puzzle win logic
+    function initLevel5_override() {
+        showScreen('screen-level5');
+        lunaSpeak("Ketuk 2 kotak berurutan untuk menukar warnanya menjadi gradasi merah berurutan!", '🧩');
+        const grid = document.getElementById('l5-grid');
+        
+        let stateArr = [3, 0, 2, 1]; // scrambled IDs
+        const correct = [0, 1, 2, 3];
+        const colors = ['bg-red-300', 'bg-red-400', 'bg-red-500', 'bg-red-600'];
+        const borders = ['rounded-tl-2xl', 'rounded-tr-2xl', 'rounded-bl-2xl', 'rounded-br-2xl'];
+        
+        let selIdx = -1;
+
+        const render = () => {
+            grid.innerHTML = '';
+            stateArr.forEach((id, index) => {
+                const el = document.createElement('div');
+                el.className = `puzzle-piece flex items-center justify-center ${colors[id]} ${borders[index]} transition-all`;
+                if(selIdx === index) el.classList.add('border-4', 'border-yellow-400', 'scale-90');
+                
+                el.onclick = () => {
+                    playSound('click');
+                    if(selIdx === -1) {
+                        selIdx = index;
+                        render();
+                    } else {
+                        // Swap
+                        let temp = stateArr[index];
+                        stateArr[index] = stateArr[selIdx];
+                        stateArr[selIdx] = temp;
+                        selIdx = -1;
+                        render();
+                        
+                        // Check win
+                        if(JSON.stringify(stateArr) === JSON.stringify(correct)) {
+                            playSound('correct');
+                            lunaSpeak("Sempurna! Kubusnya utuh!", '🌟');
+                            grid.classList.add('animate-spin-3d');
+                            setTimeout(handleWinLevel, 2000);
+                        }
+                    }
+                };
+                grid.appendChild(el);
+            });
+        };
+        render();
+    }
+    // Rebind initLevel5 to the working override
+    initLevel5 = initLevel5_override;
+
+
+    // --- LEVEL 6: BOS TERAKHIR ---
+    let l6_hp = 3;
+    let l6_qIndex = 0;
+    const l6_questions = [
+        { q: "Benda apa yang bentuknya Tabung?", type: "tabung" },
+        { q: "Mana yang merupakan Kubus?", type: "kubus" },
+        { q: "Topi ulang tahun bentuknya apa?", type: "kerucut" }
+    ];
+
+    function initLevel6() {
+        showScreen('screen-level6');
+        l6_hp = 3;
+        l6_qIndex = 0;
+        document.getElementById('boss-hp').style.width = '100%';
+        lunaSpeak("Jawab cepat untuk mengalahkan Monster Geometri!", '⚔️');
+        generateBossQuestion();
+    }
+
+    function generateBossQuestion() {
+        if(l6_hp <= 0) {
+            document.getElementById('monster-sprite').innerHTML = '😵';
+            document.getElementById('monster-sprite').classList.remove('animate-bounce');
+            document.getElementById('monster-sprite').classList.add('animate-spin-3d');
+            lunaSpeak("Horee! Kota Bangun Ruang selamat!", '🏆');
+            setTimeout(handleWinLevel, 2000);
+            return;
+        }
+
+        const qData = l6_questions[l6_qIndex];
+        document.getElementById('boss-question').innerText = qData.q;
+        
+        const optionsContainer = document.getElementById('boss-options');
+        optionsContainer.innerHTML = '';
+        
+        let opts = [];
+        // Correct item
+        opts.push(REAL_ITEMS.find(i => i.type === qData.type) || SHAPES.find(s => s.id === qData.type));
+        
+        // Fill wrong items
+        while(opts.length < 4) {
+            let rnd = REAL_ITEMS[Math.floor(Math.random() * REAL_ITEMS.length)];
+            if(rnd.type !== qData.type && !opts.includes(rnd)) opts.push(rnd);
+        }
+        opts.sort(() => Math.random() - 0.5);
+
+        opts.forEach(opt => {
+            const btn = document.createElement('button');
+            btn.className = 'bg-white text-5xl py-4 rounded-2xl shadow-md border-b-4 border-gray-300 hover:scale-105 active:scale-95';
+            btn.innerHTML = opt.icon;
+            btn.onclick = function() {
+                if(opt.type === qData.type) {
+                    playSound('correct');
+                    this.classList.add('bg-green-300');
+                    document.getElementById('monster-sprite').classList.add('animate-shake');
+                    l6_hp--;
+                    l6_qIndex++;
+                    document.getElementById('boss-hp').style.width = (l6_hp / 3 * 100) + '%';
+                    setTimeout(generateBossQuestion, 1000);
+                } else {
+                    wrongAnswer(this);
+                }
+            };
+            optionsContainer.appendChild(btn);
+        });
+    }
+
+    // Initialize
+    window.onload = () => {
+        showScreen('screen-menu');
+    };
+
+</script>
+</body>
+</html>
